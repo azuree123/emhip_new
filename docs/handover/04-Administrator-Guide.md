@@ -540,7 +540,9 @@ Field types are **Text**, **Long text**, **Number**, **Date**, **Yes / no**, **C
 
 ## 6. Data migration
 
-Data migration imports guest records from the previous system, one guest per row of a CSV file. Open **Settings** > **Data migration**. It needs `admin.manageusers`, so only Admins can use it by default. Others see a notice instead.
+Data migration imports records from the previous system as CSV files. Open **Settings** > **Data migration**. It needs `admin.manageusers`, so only Admins can use it by default. Others see a notice instead.
+
+The tab has two imports, chosen with the switch at the top: **1 · Guests** (one guest per row, sections 6.1 to 6.6) and **2 · Contacts** (one contact per row, section 6.7). Always import guests first: a contact can only attach to a guest who is already in EMHIP.
 
 Each row can create or update one guest with contact details, status, pathway, referral details, demographics, one note and one DIALOG assessment. Original registration, activity and DIALOG dates are kept.
 
@@ -656,6 +658,43 @@ The safe way to re-run:
 2. Empty the `notes` and `dialog_scores` cells for guests that were already imported. Keep the column headings.
 3. Remove rows for guests who have since been anonymised.
 4. Run the dry run and import as in section 6.4, ideally before staff start editing the imported records.
+
+### 6.7 Importing contacts
+
+The contacts import brings in contacts recorded outside EMHIP, for example on the interim record kept between leaving InForm and going live (`docs/migration/EMHIP_Interim_Record_Template.xlsx`, sheet **Contacts**). Each row becomes a submitted note with its linked contact, dated when the contact happened, exactly as if a worker had logged it from the guest's workspace. The guest's last activity date is updated, and an Inactive guest becomes Active.
+
+Imported contacts differ from contacts logged live in three ways:
+
+- They are recorded as made by you. The `staff_member` cell is kept in the note as "Seen by".
+- **An immediate risk does not open an urgent case or alert anyone.** The note keeps its risk check and shows as High risk, but the risk happened in the past and was dealt with outside EMHIP. The report counts these contacts under **Immediate risks recorded**, so the Hub Manager can check each was escalated.
+- No follow-ups, actions or MDT queue items are created.
+
+Choose **2 · Contacts**, select **Download template**, and follow the same dry run and import steps as section 6.4.
+
+| Column | What to put in it |
+| --- | --- |
+| `guest_ref` | The guest's `legacy_id`: the InForm ID, or the interim `INT-` number. |
+| `first_name`, `last_name`, `date_of_birth` | Required when `guest_ref` is blank. When `guest_ref` is given, any that are filled in must match that guest. |
+| `contact_date` | Required. Year-month-day or day/month/year. Not in the future. |
+| `contact_time` | Optional, 24-hour UK time such as 14:30. Blank means midday. |
+| `contact_type` | Required: Casework, Activity, Hospitality, AFA or Meeting. |
+| `contact_method` | In person, Phone call, Video call, Text message or Email. Required except for Activity and Hospitality, which default to In person. |
+| `staff_member` | Who had the contact. Kept in the note text. |
+| `activity` | Required for Activity: the hub activity. |
+| `afa_advice_type` | Required for AFA. On a Casework row it also files a separate AFA contact, as the New Casework Note does. |
+| `risk_check` | Optional. One of the risk check labels, for example "No risk identified", "Note a concern" or "Safeguarding concern". Any value other than "No risk identified" needs a `summary`. |
+| `summary` | Required for Casework and Meeting, where it becomes the assessment. For other types it becomes the note. |
+| `actions_next_steps` | Optional. The recommendation on Casework and Meeting notes. |
+
+How a row finds its guest:
+
+- With a `guest_ref`, EMHIP looks for a guest in your hub with that `legacy_id`. If the row also gives a name or date of birth that does not match, the row is rejected, so a mistyped reference never attaches a contact to the wrong person.
+- Without one, it looks for exactly one guest with that first name, last name and date of birth, ignoring capitals.
+- Deleted and anonymised guests are never matched.
+
+The dry run finds every guest, so a clean dry run means every row will import. If any row has a problem, **Import** writes nothing at all.
+
+Re-running a contacts file is safe. A row that matches a contact already on the guest's record, with the same date and time, type, method and summary, is skipped and counted under **Already imported (skipped)**. A row that was edited after it was imported counts as a new contact. Correct it in EMHIP instead.
 
 ## 7. Documents administration
 
@@ -880,6 +919,7 @@ These were found while checking this guide. Document 08, Known Issues and Recomm
 - **The sign-in rate limit may be shared by all staff.** The server may count everyone as one network address, allowing only 10 sign-ins a minute across the hub.
 - **Dry runs do not check DIALOG scores** and count updates as new guests (section 6.5).
 - **Re-running an import** duplicates notes and DIALOG assessments, and clears demographics left blank (section 6.6).
+- **Imported contacts never open urgent cases**, even when their risk check is an immediate risk (section 6.7).
 - **Test email template edits are ignored** by **Send test email**.
 - **Contact log custom fields** appear only when recording a contact from Scheduled contacts, not in the Add Contact popup.
 - **Anonymisation does not scrub free text** in notes or the contents of files.

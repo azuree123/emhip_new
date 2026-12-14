@@ -280,7 +280,8 @@ internal static class CsvReader
 
         foreach (var fields in lines.Skip(1))
         {
-            if (fields.Count == 1 && string.IsNullOrWhiteSpace(fields[0])) continue;
+            // Spreadsheets saved as CSV often end with rows of bare commas; they hold no data.
+            if (fields.All(string.IsNullOrWhiteSpace)) continue;
 
             var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < headers.Count && i < fields.Count; i++)

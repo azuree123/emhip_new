@@ -1,12 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { ImportResultDto } from '../../core/api-models';
+import { Observable } from 'rxjs';
+import { ImportContactsResultDto, ImportResultDto } from '../../core/api-models';
 import { AuthService } from '../../core/auth.service';
 import { MigrationApiService } from '../../core/migration-api.service';
 import { Permissions } from '../../core/permissions';
 
-/** File name the CSV template is saved under. */
-const TEMPLATE_FILE_NAME = 'emhip-guest-import-template.csv';
+/** What is being imported: guest records, or contacts for guests already in EMHIP. */
+export type ImportKind = 'guests' | 'contacts';
+
+/** File name each CSV template is saved under. */
+const TEMPLATE_FILE_NAMES: Record<ImportKind, string> = {
+  guests: 'emhip-guest-import-template.csv',
+  contacts: 'emhip-contact-import-template.csv',
+};
 
 /**
  * The error table stays useful at a glance, not as a scroll marathon — a bad export can fail on
@@ -84,6 +91,9 @@ export class DataMigrationComponent {
   /** The importer endpoint requires admin.manageusers; without it the tab is a read-only notice. */
   readonly canManage = this.auth.hasPermission(Permissions.Admin.ManageUsers);
 
+  /** Guests are imported first; contacts attach to guests that already exist. */
+  readonly kind = signal<ImportKind>('guests');
+
   readonly file = signal<File | null>(null);
   readonly dragging = signal(false);
   /** Set when something that isn't a .csv is dropped or picked. */
@@ -94,6 +104,7 @@ export class DataMigrationComponent {
 
   readonly running = signal<Running>(null);
   readonly result = signal<ImportResultDto | null>(null);
+  readonly contactResult = signal<ImportContactsResultDto | null>(null);
   /** Transport/ProblemDetails failure — distinct from a run that came back with row errors. */
   readonly requestError = signal<string | null>(null);
 
@@ -117,15 +128,23 @@ export class DataMigrationComponent {
     return file ? formatBytes(file.size) : '';
   });
 
-  readonly errors = computed(() => this.result()?.errors ?? []);
+  readonly errors = computed(() => this.result()?.errors ?? this.contactResult()?.errors ?? []);
   readonly visibleErrors = computed(() => this.errors().slice(0, MAX_VISIBLE_ERRORS));
   readonly hiddenErrorCount = computed(() => Math.max(0, this.errors().length - MAX_VISIBLE_ERRORS));
 
   /** The last run wrote to the database (as opposed to having been a dry run). */
   readonly lastRunWasLive = computed(() => {
-    const result = this.result();
+    const result = this.result() ?? this.contactResult();
     return !!result && !result.dryRun;
   });
+
+  /** Switching what is imported starts over: the file and report belong to the other kind. */
+  setKind(kind: ImportKind): void {
+    if (this.busy() || kind === this.kind()) return;
+    this.kind.set(kind);
+    this.downloadError.set(null);
+    this.selectFile(null);
+  }
 
   // ---- Template download ----------------------------------------------------------------
 
@@ -134,9 +153,11 @@ export class DataMigrationComponent {
 
     this.downloading.set(true);
     this.downloadError.set(null);
-    this.migrationApi.downloadGuestTemplate().subscribe({
+    const kind = this.kind();
+    const download = kind === 'contacts' ? this.migrationApi.downloadContactTemplate() : this.migrationApi.downloadGuestTemplate();
+    download.subscribe({
       next: (blob) => {
-        saveBlob(blob, TEMPLATE_FILE_NAME);
+        saveBlob(blob, TEMPLATE_FILE_NAMES[kind]);
         this.downloading.set(false);
       },
       error: (err: HttpErrorResponse) => {
@@ -189,6 +210,7 @@ export class DataMigrationComponent {
   private selectFile(file: File | null): void {
     this.dryRunPassed.set(false);
     this.result.set(null);
+    this.contactResult.set(null);
     this.requestError.set(null);
     this.fileError.set(null);
     this.confirmOpen.set(false);
@@ -240,11 +262,16 @@ export class DataMigrationComponent {
 
     this.running.set(dryRun ? 'validate' : 'import');
     this.result.set(null);
+    this.contactResult.set(null);
     this.requestError.set(null);
 
-    this.migrationApi.importGuests(file, dryRun).subscribe({
+    const request: Observable<ImportResultDto | ImportContactsResultDto> =
+      this.kind() === 'contacts' ? this.migrationApi.importContacts(file, dryRun) : this.migrationApi.importGuests(file, dryRun);
+
+    request.subscribe({
       next: (result) => {
-        this.result.set(result);
+        if ('contactsCreated' in result) this.contactResult.set(result);
+        else this.result.set(result);
         this.running.set(null);
         // A clean dry run unlocks Import; anything else (a failed dry run, or a live run that has
         // now been spent) leaves it locked until the file is validated again.

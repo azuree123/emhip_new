@@ -52,4 +52,33 @@ public sealed class MigrationController(IMediator mediator) : ControllerBase
         var result = await mediator.Send(new ImportGuestsCommand(csv, dryRun), cancellationToken);
         return Ok(result);
     }
+
+    /// <summary>
+    /// The contacts template: one row per contact recorded on the interim record while moving off
+    /// InForm. Contacts attach to guests already in EMHIP, so import the guests first.
+    /// </summary>
+    [HttpGet("contact-template")]
+    public IActionResult GetContactTemplate()
+    {
+        var header = string.Join(',', ContactImportRowParser.Columns) + "\n";
+        const string example = "INT-0001,Jordan,Fielding,1988-03-14,2026-12-10,14:30,Casework,Phone call,Sam Patel,,," +
+            "No risk identified,\"Talked through housing worries; mood steady.\",\"Call again next week.\"\n";
+
+        return File(System.Text.Encoding.UTF8.GetBytes(header + example), "text/csv", "emhip-contact-import-template.csv");
+    }
+
+    /// <summary>Validates and (unless dryRun) imports the uploaded contacts CSV.</summary>
+    [HttpPost("contacts")]
+    [RequestSizeLimit(104_857_600)]
+    public async Task<ActionResult<ImportContactsResultDto>> ImportContacts(
+        IFormFile file, [FromQuery] bool dryRun = true, CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0) return BadRequest(new { error = "No file was uploaded." });
+
+        using var reader = new StreamReader(file.OpenReadStream());
+        var csv = await reader.ReadToEndAsync(cancellationToken);
+
+        var result = await mediator.Send(new ImportContactsCommand(csv, dryRun), cancellationToken);
+        return Ok(result);
+    }
 }

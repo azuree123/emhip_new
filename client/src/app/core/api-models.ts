@@ -1391,6 +1391,21 @@ export interface ImportResultDto {
   succeeded: boolean;
 }
 
+/** Result of a contacts import (interim record): one submitted casework note + contact per row. */
+export interface ImportContactsResultDto {
+  dryRun: boolean;
+  rowsRead: number;
+  contactsCreated: number;
+  /** Separate AFA contacts filed by Casework rows that gave an AFA advice type. */
+  afaContactsCreated: number;
+  /** Rows already on the guest's record (a re-run), or repeated within the file. */
+  contactsSkipped: number;
+  /** Rows recording an immediate risk. Imported contacts do not open urgent cases. */
+  immediateRiskContacts: number;
+  errors: ImportRowError[];
+  succeeded: boolean;
+}
+
 // ---- Guest Report "Additional filters" ----
 
 /** Age bands offered by the Guest Report filter drawer; mapped to ageMin/ageMax on the query. */

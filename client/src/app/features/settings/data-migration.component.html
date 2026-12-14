@@ -10,6 +10,18 @@
     </div>
   </header>
 
+  <!-- Guests go first: every contact row has to find a guest that already exists. -->
+  <div class="kind-switch" role="radiogroup" aria-label="What to import">
+    <button type="button" role="radio" class="kind-switch__btn" [class.kind-switch__btn--on]="kind() === 'guests'"
+      [attr.aria-checked]="kind() === 'guests'" [disabled]="busy()" (click)="setKind('guests')">
+      1 · Guests
+    </button>
+    <button type="button" role="radio" class="kind-switch__btn" [class.kind-switch__btn--on]="kind() === 'contacts'"
+      [attr.aria-checked]="kind() === 'contacts'" [disabled]="busy()" (click)="setKind('contacts')">
+      2 · Contacts
+    </button>
+  </div>
+
   <!-- The order matters far more here than on any other settings tab: an import writes guest
        records, so the screen leads with the process rather than the upload box. -->
   <ol class="steps">
@@ -19,7 +31,7 @@
     </li>
     <li class="step">
       <span class="step__num">2</span>
-      <span class="step__text"><strong>Map your export onto it</strong> — match your columns to the template’s, one guest per row.</span>
+      <span class="step__text"><strong>Map your export onto it</strong> — match your columns to the template’s, one {{ kind() === 'contacts' ? 'contact' : 'guest' }} per row.</span>
     </li>
     <li class="step">
       <span class="step__num">3</span>
@@ -46,12 +58,21 @@
   <div class="block">
     <div class="block__head">
       <h3 class="block__title">Import template</h3>
+      @if (kind() === 'contacts') {
+        <p class="block__hint">
+          One row per contact recorded on the interim record — Casework, Activity, Hospitality, AFA or Meeting. Each row
+          becomes a submitted note with its contact, dated when it happened. Rows find their guest by
+          <code>guest_ref</code> (the InForm ID or interim <code>INT-</code> number) or by name and date of birth, so
+          <strong>import the guests first</strong>. Re-running a file skips contacts already imported.
+        </p>
+      } @else {
       <p class="block__hint">
         Lists every supported column with an example row: demographics, referral information, pathway and status, notes
         and DIALOG scores. <code>dialog_scores</code> holds 11 numbers from 1 to 7, separated by spaces or semicolons.
         Include your old system’s identifier in <code>legacy_id</code> and the import becomes repeatable — running it
         again updates the guest that reference created instead of adding a duplicate.
       </p>
+      }
     </div>
 
     <div class="block__actions">
@@ -158,6 +179,94 @@
       </div>
     }
   </div>
+
+  <!-- ---- Steps 4/5: the contacts report --------------------------------- -->
+  @if (contactResult(); as report) {
+    <div class="block block--report">
+      <div class="block__head">
+        <h3 class="block__title">{{ report.dryRun ? 'Dry run report' : 'Import report' }}</h3>
+      </div>
+
+      <div class="result-banner" [class.result-banner--ok]="report.succeeded" [class.result-banner--fail]="!report.succeeded" role="status">
+        <span>
+          @if (report.dryRun && report.succeeded) {
+            Dry run passed — all {{ report.rowsRead }} row(s) are valid and every guest was found. Nothing has been written
+            yet; use <strong>Import</strong> to apply them.
+          } @else if (report.dryRun) {
+            Dry run found {{ report.errors.length }} problem(s) in {{ report.rowsRead }} row(s). Nothing was written — fix
+            the rows listed below and validate again.
+          } @else if (report.succeeded) {
+            Import complete — {{ report.contactsCreated }} contact(s) added to guests’ records.
+          } @else {
+            Nothing was imported: {{ report.errors.length }} problem(s) were found. Fix them and validate again.
+          }
+        </span>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <span class="tile__value">{{ report.rowsRead }}</span>
+          <span class="tile__label">Rows read</span>
+        </div>
+        <div class="tile">
+          <span class="tile__value">{{ report.contactsCreated }}</span>
+          <span class="tile__label">Contacts {{ report.dryRun ? 'to create' : 'created' }}</span>
+        </div>
+        <div class="tile">
+          <span class="tile__value">{{ report.afaContactsCreated }}</span>
+          <span class="tile__label">Extra AFA contacts</span>
+        </div>
+        <div class="tile">
+          <span class="tile__value">{{ report.contactsSkipped }}</span>
+          <span class="tile__label">Already imported (skipped)</span>
+        </div>
+        <div class="tile" [class.tile--bad]="report.immediateRiskContacts > 0">
+          <span class="tile__value">{{ report.immediateRiskContacts }}</span>
+          <span class="tile__label">Immediate risks recorded</span>
+        </div>
+        <div class="tile" [class.tile--bad]="report.errors.length > 0">
+          <span class="tile__value">{{ report.errors.length }}</span>
+          <span class="tile__label">Rows with problems</span>
+        </div>
+      </div>
+
+      @if (report.immediateRiskContacts > 0) {
+        <p class="report-note">
+          Imported contacts keep their risk check, but they do not open urgent cases or alert anyone — these risks were
+          dealt with at the time, outside EMHIP. Ask the Hub Manager to check each one was escalated.
+        </p>
+      }
+
+      @if (errors().length > 0) {
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-row">Row</th>
+                <th class="col-col">Column</th>
+                <th>Problem</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (rowError of visibleErrors(); track $index) {
+                <tr>
+                  <td class="col-row" data-label="Row">{{ rowError.rowNumber }}</td>
+                  <td class="col-col" data-label="Column"><code class="mono">{{ rowError.column }}</code></td>
+                  <td data-label="Problem">{{ rowError.message }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (hiddenErrorCount() > 0) {
+          <p class="report-note report-note--more">
+            Showing the first {{ visibleErrors().length }} problems — {{ hiddenErrorCount() }} more not shown.
+          </p>
+        }
+      }
+    </div>
+  }
 
   <!-- ---- Steps 4/5: the report ------------------------------------------ -->
   @if (result(); as report) {
@@ -278,18 +387,27 @@
       <div class="modal__body">
         <p>
           <strong>{{ fileName() }}</strong> ({{ fileSize() }}) passed its dry run. Importing writes these records to the
-          live database — guest records, notes and DIALOG assessments are created for real and this cannot be undone
-          from the portal.
+          live database —
+          {{ kind() === 'contacts' ? 'contacts are added to guests’ records as submitted notes' : 'guest records, notes and DIALOG assessments are created' }}
+          for real and this cannot be undone from the portal.
         </p>
+        @if (contactResult(); as report) {
+          <p class="modal__counts">
+            Expected from the dry run: {{ report.contactsCreated }} contact(s) created, {{ report.afaContactsCreated }} extra
+            AFA contact(s), {{ report.contactsSkipped }} already imported and skipped.
+          </p>
+        }
         @if (result(); as report) {
           <p class="modal__counts">
             Expected from the dry run: {{ report.guestsCreated }} guest(s) created, {{ report.guestsUpdated }} updated,
             {{ report.notesCreated }} note(s), {{ report.dialogAssessmentsCreated }} DIALOG assessment(s).
           </p>
         }
-        <p class="modal__counts">
-          Rows carrying a <code>legacy_id</code> update the guest they created last time rather than duplicating it.
-        </p>
+        @if (kind() === 'guests') {
+          <p class="modal__counts">
+            Rows carrying a <code>legacy_id</code> update the guest they created last time rather than duplicating it.
+          </p>
+        }
       </div>
       <div class="modal__footer">
         <button type="button" class="btn btn--ghost" (click)="cancelImport()">Cancel</button>
