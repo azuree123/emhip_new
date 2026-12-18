@@ -55,3 +55,6 @@ Thumbs.db
 publish/
 dist/
 out/
+
+# INFORM Salesforce data exports: contain client health data, never commit
+docs/migration/WE_*/
