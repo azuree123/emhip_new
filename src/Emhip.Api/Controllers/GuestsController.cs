@@ -99,6 +99,14 @@ public sealed class GuestsController(IMediator mediator, ICurrentUser currentUse
         return NoContent();
     }
 
+    /// <summary>Adds a missing date of birth or confirms consent for a guest migrated without them.</summary>
+    [HttpPut("{guestId:guid}/identity")]
+    [Authorize(Policy = Permissions.Guests.DemographicsEdit)]
+    public async Task<IActionResult> UpdateIdentity(Guid guestId, [FromBody] UpdateIdentityRequest request, CancellationToken cancellationToken) =>
+        await mediator.Send(new UpdateGuestIdentityCommand(guestId, request.DateOfBirth, request.ConfirmConsent), cancellationToken)
+            ? NoContent()
+            : NotFound();
+
     [HttpGet("{guestId:guid}/clinical")]
     [Authorize(Policy = Permissions.Guests.ClinicalView)]
     public async Task<ActionResult<GuestClinicalDto>> GetClinical(Guid guestId, CancellationToken cancellationToken)
@@ -473,6 +481,8 @@ public sealed class GuestsController(IMediator mediator, ICurrentUser currentUse
             cancellationToken);
         return CreatedAtAction(nameof(GetPathway), new { guestId }, new { id });
     }
+
+    public sealed record UpdateIdentityRequest(DateOnly? DateOfBirth, bool ConfirmConsent);
 
     public sealed record UpdateDemographicsRequest(
         string? Ethnicity, string? Nationality, string? PreferredLanguage, bool InterpreterNeeded,

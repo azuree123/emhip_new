@@ -11,7 +11,7 @@ public sealed record GuestListItemDto(
     int GuestNumber,
     string FirstName,
     string LastName,
-    DateOnly DateOfBirth,
+    DateOnly? DateOfBirth,
     GuestStatus Status,
     string? AssignedCmhwName,
     DateTimeOffset RegisteredAt,

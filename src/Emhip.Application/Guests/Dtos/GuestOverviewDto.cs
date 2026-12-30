@@ -7,7 +7,7 @@ public sealed record GuestOverviewDto(
     int GuestNumber,
     string FirstName,
     string LastName,
-    DateOnly DateOfBirth,
+    DateOnly? DateOfBirth,
     GuestStatus Status,
     string? ContactPhone,
     string? ContactEmail,
@@ -31,7 +31,10 @@ public sealed record GuestOverviewDto(
     string? ReferralSubcategory = null,
     /// <summary>"How did you hear about us?" — the ticked boxes in form order; empty when unanswered.</summary>
     IReadOnlyList<HeardAboutUsSource>? HeardAboutUs = null,
-    string? HeardAboutUsOther = null);
+    string? HeardAboutUsOther = null,
+    /// <summary>False = consent not recorded (a guest migrated without it); staff confirm it at the next visit.</summary>
+    bool ConsentGiven = true,
+    DateTimeOffset? ConsentGivenAt = null);
 
 public sealed record GuestNoteDto(Guid Id, string Body, string Color, bool IsPinned, string AuthorName, DateTimeOffset CreatedAt);
 

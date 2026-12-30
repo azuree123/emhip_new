@@ -317,6 +317,10 @@ public sealed class ReportReadService(EmhipDbContext db, Emhip.Application.Abstr
 
         var issues = new List<DataQualityIssueDto>
         {
+            new(Emhip.Application.Guests.GuestSegments.MissingDateOfBirth, "No date of birth",
+                await guests.CountAsync(g => g.DateOfBirth == null, cancellationToken)),
+            new(Emhip.Application.Guests.GuestSegments.ConsentNotRecorded, "Consent not recorded",
+                await guests.CountAsync(g => !g.ConsentGiven, cancellationToken)),
             new("missingDemographics", "No demographics recorded",
                 await guests.CountAsync(g => !db.GuestDemographics.Any(d => d.GuestId == g.Id), cancellationToken)),
             new("missingInitialConversation", "Initial conversation not completed",
@@ -547,6 +551,9 @@ public sealed class ReportReadService(EmhipDbContext db, Emhip.Application.Abstr
         var ageGroups = ReportAgeBands.Labels
             .Select(band => new ReportBreakdownRowDto(band, ageAll.GetValueOrDefault(band), agePeriod.GetValueOrDefault(band)))
             .ToList();
+        // Only shown while someone is missing a date of birth, so the usual export keeps its rows.
+        if (ageAll.TryGetValue(ReportAgeBands.NotRecorded, out var noDateOfBirth))
+            ageGroups.Add(new ReportBreakdownRowDto(ReportAgeBands.NotRecorded, noDateOfBirth, agePeriod.GetValueOrDefault(ReportAgeBands.NotRecorded)));
 
         var secondary = rows.Where(r => r.ReferralType == Domain.Enums.ReferralType.Secondary);
         var secondaryInPeriod = inPeriod.Where(r => r.ReferralType == Domain.Enums.ReferralType.Secondary);

@@ -507,7 +507,7 @@ export class GuestDataSheetComponent {
           guest.id,
           guest.firstName,
           guest.lastName,
-          guest.dateOfBirth,
+          guest.dateOfBirth ?? '',
           this.statusLabel(guest.status),
           guest.isUrgent ? 'Yes' : 'No',
           guest.pathway ? this.pathwayLabel(guest.pathway) : '',

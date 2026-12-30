@@ -17,13 +17,18 @@ public class Guest : AggregateRoot
     public Guid HubId { get; private set; }
     public string FirstName { get; private set; } = default!;
     public string LastName { get; private set; } = default!;
-    public DateOnly DateOfBirth { get; private set; }
+    /// <summary>
+    /// Null only for guests migrated without one: registration always asks for it. Staff fill the
+    /// gap at the next visit, and the "No date of birth" data-quality check lists who is left.
+    /// </summary>
+    public DateOnly? DateOfBirth { get; private set; }
     public string? Gender { get; private set; }
     public string? ContactPhone { get; private set; }
     public string? ContactEmail { get; private set; }
     public string? AddressLine1 { get; private set; }
     public string? AddressLine2 { get; private set; }
     public string? PostCode { get; private set; }
+    /// <summary>False means "not recorded": only guests migrated from INFORM can be without it.</summary>
     public bool ConsentGiven { get; private set; }
     public DateTimeOffset? ConsentGivenAt { get; private set; }
     public GuestStatus Status { get; private set; }
@@ -72,7 +77,7 @@ public class Guest : AggregateRoot
         Guid hubId,
         string firstName,
         string lastName,
-        DateOnly dateOfBirth,
+        DateOnly? dateOfBirth,
         Guid registeredByStaffId,
         bool consentGiven,
         string? gender = null,
@@ -186,7 +191,7 @@ public class Guest : AggregateRoot
         FirstName = "Anonymised";
         LastName = $"Guest {GuestNumber}";
         // Keep the year only — age bands still feed the demographic reports.
-        DateOfBirth = new DateOnly(DateOfBirth.Year, 1, 1);
+        DateOfBirth = DateOfBirth is { } dob ? new DateOnly(dob.Year, 1, 1) : null;
         Gender = null;
         ContactPhone = null;
         ContactEmail = null;
@@ -208,6 +213,17 @@ public class Guest : AggregateRoot
         AddressLine1 = addressLine1;
         AddressLine2 = addressLine2;
         PostCode = postCode;
+    }
+
+    /// <summary>Fills or corrects the date of birth. It can never be blanked once known.</summary>
+    public void SetDateOfBirth(DateOnly dateOfBirth) => DateOfBirth = dateOfBirth;
+
+    /// <summary>Records that the guest confirmed consent. Keeps the first date if already recorded.</summary>
+    public void ConfirmConsent(DateTimeOffset confirmedAt)
+    {
+        if (ConsentGiven) return;
+        ConsentGiven = true;
+        ConsentGivenAt = confirmedAt;
     }
 
     public void Reassign(Guid? cmhwId) => AssignedCmhwId = cmhwId;

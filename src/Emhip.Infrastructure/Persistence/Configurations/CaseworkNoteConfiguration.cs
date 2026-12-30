@@ -28,11 +28,12 @@ public class CaseworkNoteConfiguration : IEntityTypeConfiguration<CaseworkNote>
         builder.Property(n => n.CompletedActionIds).HasMaxLength(4000);
         builder.Property(n => n.Situation).HasMaxLength(4000);
         builder.Property(n => n.Background).HasMaxLength(4000);
-        builder.Property(n => n.Assessment).HasMaxLength(4000);
+        // Unlimited: notes migrated from INFORM run to about 30,000 characters. The forms still cap at 4000.
+        builder.Property(n => n.Assessment);
         builder.Property(n => n.Recommendation).HasMaxLength(4000);
         builder.Property(n => n.GuestReportedChanges).HasMaxLength(2000);
         builder.Property(n => n.ServiceInvolvementChanges).HasMaxLength(2000);
-        builder.Property(n => n.AdditionalNotes).HasMaxLength(4000);
+        builder.Property(n => n.AdditionalNotes);
         builder.Property(n => n.ActivityType).HasMaxLength(200);
         builder.Property(n => n.Occasion).HasMaxLength(500);
         builder.Property(n => n.AdviceType).HasMaxLength(200);

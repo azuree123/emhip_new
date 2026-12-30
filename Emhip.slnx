@@ -11,6 +11,7 @@
     <Project Path="tests/Emhip.UnitTests/Emhip.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Emhip.InformImport/Emhip.InformImport.csproj" />
     <Project Path="tools/Emhip.Seeder/Emhip.Seeder.csproj" />
   </Folder>
 </Solution>

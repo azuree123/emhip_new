@@ -13,13 +13,21 @@
               <h2 class="card__title">Personal details</h2>
               <span class="section-title__hint">captured at registration</span>
             </div>
-            <span class="chip chip--complete">Complete</span>
+            <span class="card__tools">
+              <span class="chip" [class.chip--complete]="!identityGap()" [class.chip--pending]="identityGap()">
+                {{ identityGap() ? 'Incomplete' : 'Complete' }}
+              </span>
+              @if (canEdit && identityGap() && !editingIdentity()) {
+                <button type="button" class="btn-link" (click)="startIdentityEdit()">Add missing details</button>
+              }
+            </span>
           </div>
           @if (overview(); as o) {
             <div class="field-grid">
               <div class="field"><span class="field__label">First name</span><span class="field__value">{{ o.firstName }}</span></div>
               <div class="field"><span class="field__label">Last name</span><span class="field__value">{{ o.lastName }}</span></div>
-              <div class="field"><span class="field__label">Date of birth</span><span class="field__value">{{ formatDate(o.dateOfBirth) }}</span></div>
+              <div class="field"><span class="field__label">Date of birth</span><span class="field__value">{{ o.dateOfBirth ? formatDate(o.dateOfBirth) : 'Not recorded' }}</span></div>
+              <div class="field"><span class="field__label">Consent</span><span class="field__value">{{ o.consentGiven ? (o.consentGivenAt ? 'Given ' + formatDate(o.consentGivenAt) : 'Given') : 'Not recorded' }}</span></div>
               <div class="field"><span class="field__label">Phone number</span><span class="field__value">{{ o.contactPhone || '—' }}</span></div>
               <div class="field"><span class="field__label">Contact email</span><span class="field__value">{{ o.contactEmail || '—' }}</span></div>
               <div class="field"><span class="field__label">Address</span><span class="field__value">{{ o.addressLine1 || '—' }}</span></div>
@@ -28,6 +36,25 @@
               <div class="field"><span class="field__label">How did you hear about us</span><span class="field__value">{{ heardAboutUsLabel(o.heardAboutUs, o.heardAboutUsOther) }}</span></div>
               <div class="field"><span class="field__label">Ethnicity</span><span class="field__value">{{ d.ethnicity || '—' }}</span></div>
             </div>
+            @if (editingIdentity()) {
+              <form class="edit-form" (ngSubmit)="saveIdentity()">
+                <div class="edit-form__grid">
+                  @if (!o.dateOfBirth) {
+                    <label class="edit-form__field">
+                      <span>Date of birth</span>
+                      <input type="date" name="dateOfBirth" min="1900-01-02" [max]="today" [(ngModel)]="identityForm.dateOfBirth" />
+                    </label>
+                  }
+                  @if (!o.consentGiven) {
+                    <label class="edit-form__field edit-form__field--checkbox">
+                      <input type="checkbox" name="confirmConsent" [(ngModel)]="identityForm.confirmConsent" />
+                      <span>The guest has confirmed consent</span>
+                    </label>
+                  }
+                </div>
+                <ng-container *ngTemplateOutlet="formFooter"></ng-container>
+              </form>
+            }
           } @else {
             <div class="field-grid">
               <div class="field"><span class="field__label">Ethnicity</span><span class="field__value">{{ d.ethnicity || '—' }}</span></div>

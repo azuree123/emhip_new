@@ -56,6 +56,8 @@ interface DemographicGroup {
  * renders without a hint rather than being dropped.
  */
 const DATA_QUALITY_HINTS: Record<string, string> = {
+  missingDateOfBirth: 'Moved from INFORM without one — ask at the next visit and add it on the Demographics tab',
+  consentNotRecorded: 'Moved from INFORM without consent — confirm at the next visit on the Demographics tab',
   missingPathway: 'Guest is registered but has no pathway — cannot become Active until resolved',
   missingInitialConversation: 'Status is New — DIALOG baseline and pathway cannot be assigned until completed',
   missingDialogBaseline: 'Initial conversation completed but DIALOG not recorded — outcome comparison not possible',

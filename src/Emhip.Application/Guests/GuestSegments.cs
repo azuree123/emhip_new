@@ -24,6 +24,8 @@ public static class GuestSegments
     public const string MissingInitialConversation = "missingInitialConversation";
     public const string MissingDialogBaseline = "missingDialogBaseline";
     public const string MissingDemographics = "missingDemographics";
+    public const string MissingDateOfBirth = "missingDateOfBirth";
+    public const string ConsentNotRecorded = "consentNotRecorded";
     public const string MissingCmhw = "missingCmhw";
     public const string MissingReferralSource = "missingReferralSource";
     public const string NoRecentContact = "noRecentContact";

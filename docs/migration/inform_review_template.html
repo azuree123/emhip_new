@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>INFORM data export – migration review</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4;
+    --surface-1: #ffffff;
+    --surface-2: #f1f1ee;
+    --border: #e2e1dc;
+    --text-primary: #191919;
+    --text-secondary: #5f5f5c;
+    --series-1: #257de0;
+    --track: #ecebe7;
+    --accent: #1f5fae;
+    --mark-bg: #ffe08a;
+    --mark-fg: #3d2c00;
+    --fix-bg: #dcf3e2;
+    --fix-fg: #0b5d23;
+    --sev-action: #c8312f;   --sev-action-bg: #fdecec;
+    --sev-decision: #9a5b00; --sev-decision-bg: #fff3dc;
+    --sev-check: #1f5fae;    --sev-check-bg: #e8f1fc;
+    --sev-info: #5f5f5c;     --sev-info-bg: #efefec;
+    --group-shade: #f4f7fb;
+    --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #121212;
+      --surface-1: #191919;
+      --surface-2: #222220;
+      --border: #333331;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --track: #2a2a28;
+      --accent: #7fb3f0;
+      --mark-bg: #6b5410;
+      --mark-fg: #fff3c4;
+      --fix-bg: #143a21;
+      --fix-fg: #9be3ae;
+      --sev-action: #f08a89;   --sev-action-bg: #3a1d1d;
+      --sev-decision: #f0b558; --sev-decision-bg: #3a2c14;
+      --sev-check: #7fb3f0;    --sev-check-bg: #172a40;
+      --sev-info: #b5b5b2;     --sev-info-bg: #2a2a28;
+      --group-shade: #1e232a;
+      --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text-primary);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  header.top { background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  header.top .wrap { padding-top: 28px; padding-bottom: 22px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); font-weight: 600; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 6px 0 8px; letter-spacing: -.01em; }
+  h2 { font-size: 20px; margin: 0 0 4px; letter-spacing: -.005em; }
+  h3 { font-size: 15px; margin: 0; }
+  .meta { color: var(--text-secondary); font-size: 13.5px; }
+  .meta b { color: var(--text-primary); font-weight: 600; }
+  .confidential {
+    margin-top: 16px; padding: 10px 14px; border-radius: 8px; font-size: 13.5px;
+    background: var(--sev-action-bg); color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--sev-action) 35%, transparent);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .confidential strong { color: var(--sev-action); }
+  section { padding: 34px 0 6px; }
+  .lede { color: var(--text-secondary); margin: 0 0 18px; max-width: 760px; }
+  .verdict {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+    box-shadow: var(--shadow); margin-bottom: 18px;
+  }
+  .verdict p { margin: 0 0 8px; }
+  .verdict p:last-child { margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .v { font-size: 26px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--text-secondary); font-size: 13px; }
+
+  /* issues */
+  .issues { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .issue {
+    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px;
+    display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow);
+    transition: border-color .12s, transform .12s;
+  }
+  .issue:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .issue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .issue .row1 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .issue .count { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .issue .unit { color: var(--text-secondary); font-size: 13px; }
+  .issue .sum { color: var(--text-secondary); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .issue .go { color: var(--accent); font-weight: 600; font-size: 13.5px; margin-top: auto; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650;
+    padding: 3px 9px 3px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  .badge .ic {
+    width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
+    font-size: 11px; font-weight: 800; color: var(--surface-1);
+  }
+  .sev-action { background: var(--sev-action-bg); color: var(--sev-action); } .sev-action .ic { background: var(--sev-action); }
+  .sev-decision { background: var(--sev-decision-bg); color: var(--sev-decision); } .sev-decision .ic { background: var(--sev-decision); }
+  .sev-check { background: var(--sev-check-bg); color: var(--sev-check); } .sev-check .ic { background: var(--sev-check); }
+  .sev-info { background: var(--sev-info-bg); color: var(--sev-info); } .sev-info .ic { background: var(--sev-info); }
+  .legend-sev { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; font-size: 13px; color: var(--text-secondary); align-items: center; }
+
+  /* charts */
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 12px; }
+  .chart h3 { margin-bottom: 12px; }
+  .bar-row { display: grid; grid-template-columns: minmax(110px, 42%) 1fr; gap: 10px; align-items: center; padding: 3px 0; cursor: default; }
+  .bar-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .bar-label { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { position: relative; height: 16px; display: flex; align-items: center; gap: 6px; }
+  .bar { height: 16px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .bar-val { font-size: 12px; color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-row:hover .bar, .bar-row:focus .bar { filter: brightness(1.12); }
+  #tip {
+    position: fixed; pointer-events: none; z-index: 60; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; box-shadow: var(--shadow);
+    opacity: 0; transition: opacity .08s; max-width: 280px;
+  }
+  #tip b { display: block; }
+
+  /* tables */
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; color: var(--text-secondary); font-size: 12.5px; background: var(--surface-1); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card-table { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .card-table td:first-child, .card-table th:first-child { padding-left: 16px; }
+
+  /* drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(1320px, 96vw); z-index: 50; background: var(--bg);
+    transform: translateX(102%); transition: transform .2s ease; display: flex; flex-direction: column;
+    box-shadow: -8px 0 30px rgba(0,0,0,.15);
+  }
+  .drawer.open { transform: none; }
+  .dh { background: var(--surface-1); border-bottom: 1px solid var(--border); padding: 18px 24px 14px; }
+  .dh .t { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .dh h2 { margin-top: 8px; }
+  .close {
+    font: inherit; font-size: 20px; line-height: 1; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text-primary); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; flex: none;
+  }
+  .dbody { overflow: auto; padding: 16px 24px 24px; flex: 1; }
+  .explain { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  @media (max-width: 860px) { .explain { grid-template-columns: 1fr; } }
+  .box { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .box h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+  .box.ask { border-left: 4px solid var(--accent); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 10px; }
+  .toolbar input[type=search] {
+    font: inherit; font-size: 14px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-1); color: var(--text-primary); width: min(360px, 100%);
+  }
+  .btn {
+    font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .muted { color: var(--text-secondary); font-size: 13px; }
+  .grow { flex: 1; }
+  .data { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: calc(100vh - 330px); min-height: 200px; }
+  .data th { position: sticky; top: 0; z-index: 1; cursor: pointer; user-select: none; white-space: nowrap; box-shadow: inset 0 -1px 0 var(--border); }
+  .data th:hover { color: var(--text-primary); }
+  .data th .arr { opacity: .55; font-size: 10px; margin-left: 3px; }
+  .data td { max-width: 260px; overflow-wrap: anywhere; }
+  .data td.wide { max-width: 560px; min-width: 280px; }
+  .data td.nw { white-space: nowrap; }
+  .data td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+  .data tr.shade td { background: var(--group-shade); }
+  .data tbody tr:hover td { background: var(--surface-2); }
+  mark { border-radius: 3px; padding: 0 2px; font-weight: 700; color: inherit; background: none; }
+  mark.k-lost { background: var(--mark-bg); color: var(--mark-fg); }
+  mark.k-unclear { background: var(--sev-decision-bg); color: var(--sev-decision); outline: 1px dashed var(--sev-decision); }
+  mark.k-ok { font-weight: 400; text-decoration: underline dotted var(--text-secondary); text-underline-offset: 3px; padding: 0; }
+  mark.k-fix { background: var(--fix-bg); color: var(--fix-fg); }
+  mark.k-gone { background: var(--sev-action-bg); color: var(--sev-action); font-weight: 600; font-size: 12px; }
+  .data td .sub { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; }
+  .ba { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: baseline; }
+  .ba + .ba { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .ba-l { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); }
+  .ba-l.fixed { color: var(--fix-fg); }
+  .data td.wide { min-width: 380px; }
+  .marklegend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12.5px; color: var(--text-secondary); margin: -4px 0 12px; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .chip { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .chip:hover { border-color: var(--accent); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--surface-1); }
+  footer { color: var(--text-secondary); font-size: 12.5px; padding: 30px 0 40px; }
+  @media print {
+    .drawer, .scrim, #tip { display: none !important; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="eyebrow">EMHIP migration · INFORM data export review</div>
+    <h1>Is the INFORM export everything we need?</h1>
+    <div class="meta" id="meta"></div>
+    <div class="confidential" role="note">
+      <span aria-hidden="true">🔒</span>
+      <span><strong>Contains personal and health data.</strong> This page holds client names, dates of birth and note
+      excerpts from your INFORM export so you can review the issues. Please don't forward it outside the team handling
+      the migration, and delete it once the migration is signed off.</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="s-summary">
+    <h2 id="s-summary">Summary</h2>
+    <div class="verdict" id="verdict"></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section aria-labelledby="s-issues">
+    <h2 id="s-issues">Issues to review</h2>
+    <p class="lede">Click an issue to see the records behind it. Each one has a search box, sortable columns and a CSV
+      download, so you can add your answers in a spreadsheet and send it back.</p>
+    <div class="legend-sev" id="sevlegend"></div>
+    <div class="issues" id="issues"></div>
+  </section>
+
+  <section aria-labelledby="s-analysis">
+    <h2 id="s-analysis">What's in the export</h2>
+    <p class="lede">Hover over a bar for the exact figure.</p>
+    <div class="charts" id="charts"></div>
+  </section>
+
+  <section aria-labelledby="s-map">
+    <h2 id="s-map">Where it goes in EMHIP</h2>
+    <p class="lede">Every record keeps its original date and author.</p>
+    <div class="card-table"><table id="mapping"></table></div>
+  </section>
+
+  <section aria-labelledby="s-not">
+    <h2 id="s-not">What we won't migrate</h2>
+    <p class="lede">None of these hold client records.</p>
+    <div class="card-table"><table id="notmig"></table></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden>
+  <div class="dh">
+    <div class="t">
+      <div>
+        <span id="d-badge"></span>
+        <h2 id="d-title"></h2>
+        <div class="muted" id="d-count"></div>
+      </div>
+      <button class="close" id="d-close" aria-label="Close">×</button>
+    </div>
+  </div>
+  <div class="dbody">
+    <div class="explain">
+      <div class="box"><h4>What we found</h4><div id="d-summary"></div></div>
+      <div class="box ask"><h4>What we need from you</h4><div id="d-ask"></div></div>
+    </div>
+    <div id="d-rollup"></div>
+    <div class="toolbar">
+      <input type="search" id="d-search" placeholder="Search these records…" aria-label="Search records">
+      <span class="muted" id="d-shown"></span>
+      <span class="grow"></span>
+      <button class="btn" id="d-csv">Download CSV</button>
+    </div>
+    <div class="data"><table id="d-table"></table></div>
+    <div class="pager">
+      <button class="btn" id="d-prev">← Previous</button>
+      <span class="muted" id="d-page"></span>
+      <button class="btn" id="d-next">Next →</button>
+    </div>
+  </div>
+</aside>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const PAGE_SIZE = 100;
+const SEV = {
+  action:   { label: "Action needed",   icon: "!" },
+  decision: { label: "Decision needed", icon: "?" },
+  check:    { label: "Please check",    icon: "✓" },
+  info:     { label: "For information", icon: "i" },
+};
+const fmt = n => (typeof n === "number" ? n.toLocaleString("en-GB") : (n ?? ""));
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+};
+const badge = sev => {
+  const s = SEV[sev];
+  return el("span", { class: `badge sev-${sev}` }, el("span", { class: "ic", "aria-hidden": "true", text: s.icon }), s.label);
+};
+const fmtDate = iso => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+
+// ---------- header + summary
+document.getElementById("meta").append(
+  "Export ", el("b", { text: DATA.exportId }), ` · records from ${fmtDate(DATA.dataFrom)} to `,
+  el("b", { text: fmtDate(DATA.dataAsOf) }), ` · reviewed ${fmtDate(DATA.generated)}`);
+
+const counts = Object.fromEntries(Object.keys(SEV).map(k => [k, DATA.issues.filter(i => i.severity === k).length]));
+const verdict = document.getElementById("verdict");
+verdict.append(
+  el("p", {}, el("strong", { text: "Mostly yes. " }),
+    "The export has every client, timeline, case note, group session and file we need, and every timeline, " +
+    "case note and session entry links correctly to its client."),
+  el("p", {}, el("strong", { text: "One thing to fix: " }),
+    DATA.encoding === "latin-1"
+      ? "it was saved in an older text format that replaced some characters with “?”. Please re-run the export as " +
+        "UTF-8 (details in the first issue below)."
+      : "nothing blocking."),
+  el("p", {}, `There are also ${counts.decision} decisions only you can make, ${counts.check} things to check and ` +
+    `${counts.info} note for information. None of them stop us starting a trial import on this export.`));
+
+const tiles = document.getElementById("tiles");
+for (const t of DATA.tiles) {
+  tiles.append(el("div", { class: "tile" }, el("div", { class: "v", text: fmt(t.value) }),
+    el("div", { class: "l", text: t.label + (t.sub ? ` · ${t.sub}` : "") })));
+}
+
+// ---------- issue cards
+const legend = document.getElementById("sevlegend");
+for (const k of Object.keys(SEV)) legend.append(badge(k));
+const list = document.getElementById("issues");
+for (const issue of DATA.issues) {
+  const card = el("button", { class: "issue", type: "button", "aria-haspopup": "dialog" },
+    el("div", { class: "row1" }, badge(issue.severity)),
+    el("h3", { text: issue.title }),
+    el("div", {}, issue.count != null ? el("span", { class: "count", text: fmt(issue.count) + " " }) : null,
+      el("span", { class: "unit", text: issue.unit })),
+    el("div", { class: "sum", text: issue.summary }),
+    el("div", { class: "go", text: `Review ${fmt(issue.rows.length)} ${issue.rows.length === 1 ? "row" : "rows"} →` }));
+  card.addEventListener("click", () => { location.hash = issue.id; });
+  list.append(card);
+}
+
+// ---------- charts (single series, horizontal bars, hover + focus tooltip)
+const tip = document.getElementById("tip");
+const showTip = (e, html) => {
+  tip.replaceChildren(...html);
+  const r = (e.currentTarget || e.target).getBoundingClientRect();
+  const x = e.clientX ?? (r.left + r.width / 2), y = e.clientY ?? r.top;
+  tip.style.left = Math.min(x + 14, innerWidth - 290) + "px";
+  tip.style.top = (y + 16) + "px";
+  tip.style.opacity = 1;
+};
+const hideTip = () => { tip.style.opacity = 0; };
+const charts = document.getElementById("charts");
+for (const c of DATA.charts) {
+  const max = c.max ?? Math.max(...c.bars.map(b => b.value), 1);
+  const box = el("div", { class: "chart" }, el("h3", { text: c.title }));
+  const tbl = [];
+  for (const b of c.bars) {
+    const val = c.unit === "%" ? `${b.value}%` : fmt(b.value);
+    const row = el("div", { class: "bar-row", tabindex: "0", role: "img",
+      "aria-label": `${b.label}: ${val}${c.unit === "%" ? "" : " " + c.unit}${b.note ? ", " + b.note : ""}` },
+      el("div", { class: "bar-label", text: b.label, title: b.label }),
+      el("div", { class: "bar-track" },
+        el("div", { class: "bar", style: `width:calc(${(b.value / max) * 100}% - 48px)` }),
+        el("span", { class: "bar-val", text: val })));
+    const tipBody = () => [el("b", { text: b.label }),
+      `${val}${c.unit === "%" ? " filled in" : " " + c.unit}`, ...(b.note ? [el("br"), b.note] : [])];
+    row.addEventListener("mousemove", e => showTip(e, tipBody()));
+    row.addEventListener("focus", e => showTip(e, tipBody()));
+    row.addEventListener("mouseleave", hideTip);
+    row.addEventListener("blur", hideTip);
+    box.append(row);
+  }
+  charts.append(box);
+}
+
+// ---------- mapping + not migrating
+const mapping = document.getElementById("mapping");
+mapping.append(el("thead", {}, el("tr", {}, el("th", { text: "INFORM data" }), el("th", { class: "num", text: "Records" }),
+  el("th", { text: "Goes to in EMHIP" }))));
+const mb = el("tbody");
+for (const m of DATA.mapping) mb.append(el("tr", {}, el("td", { text: m.what }), el("td", { class: "num", text: fmt(m.count) }), el("td", { text: m.to })));
+mapping.append(mb);
+const notmig = document.getElementById("notmig");
+notmig.append(el("thead", {}, el("tr", {}, el("th", { text: "INFORM data" }), el("th", { text: "Notes" }))));
+const nb = el("tbody");
+for (const m of DATA.notMigrating) nb.append(el("tr", {}, el("td", { text: m.what }), el("td", { text: m.note })));
+notmig.append(nb);
+document.getElementById("foot").textContent =
+  `Prepared from the INFORM Salesforce export ${DATA.exportId}. Figures are counted directly from the export files; ` +
+  `nothing has been imported into EMHIP yet.`;
+
+// ---------- drawer
+const cellText = v => Array.isArray(v) ? v.map(s => s[0]).join("") : String(v ?? "");
+function beforeAfter(before, after) {
+  const frag = document.createDocumentFragment();
+  frag.append(el("div", { class: "ba" }, el("span", { class: "ba-l", text: "Export" }), el("span", {}, segmentsNode(before))),
+              el("div", { class: "ba" }, el("span", { class: "ba-l fixed", text: "Fixed" }), el("span", {}, segmentsNode(after))));
+  return frag;
+}
+function segmentsNode(segs) {
+  const frag = document.createDocumentFragment();
+  for (const [text, kind] of segs || []) frag.append(kind ? el("mark", { class: "k-" + kind, text }) : text);
+  return frag;
+}
+
+const drawer = document.getElementById("drawer"), scrim = document.getElementById("scrim");
+const state = { issue: null, rows: [], sortKey: null, sortDir: 1, page: 0, query: "" };
+let lastFocus = null;
+
+function openIssue(id) {
+  const issue = DATA.issues.find(i => i.id === id);
+  if (!issue) return closeDrawer(false);
+  lastFocus = lastFocus || document.activeElement;
+  Object.assign(state, { issue, sortKey: null, sortDir: 1, page: 0, query: "" });
+  document.getElementById("d-badge").replaceChildren(badge(issue.severity));
+  document.getElementById("d-title").textContent = issue.title;
+  document.getElementById("d-count").textContent =
+    (issue.count != null ? fmt(issue.count) + " " : "") + issue.unit;
+  document.getElementById("d-summary").textContent = issue.summary;
+  document.getElementById("d-ask").textContent = issue.ask;
+  const roll = document.getElementById("d-rollup");
+  roll.replaceChildren();
+  if (issue.rollup) {
+    const chips = el("div", { class: "chips" }, el("span", { class: "muted", text: "Filter:" }));
+    const pick = (btn, q) => {
+      for (const x of chips.querySelectorAll(".chip")) x.classList.toggle("on", x === btn);
+      search.value = q; state.query = q; state.page = 0; render();
+    };
+    issue.rollup.forEach((r, i) => {
+      const b = el("button", { class: "chip" + (i === 0 ? " on" : ""), type: "button",
+        title: r.clients != null ? `${fmt(r.records)} records, ${fmt(r.clients)} clients` : `${fmt(r.records)} records`,
+        text: `${r.label} (${fmt(r.records)})` });
+      b.addEventListener("click", () => pick(b, r.query));
+      chips.append(b);
+    });
+    roll.append(chips);
+  }
+  if (issue.legend) {
+    const lg = el("div", { class: "marklegend" }, el("span", { class: "muted", text: "Key:" }));
+    for (const [k, label] of issue.legend) lg.append(el("span", {}, el("mark", { class: "k-" + k, text: k === "gone" ? "⟨lost text⟩" : (k === "fix" ? "’" : "?") }), " " + label));
+    roll.append(lg);
+  }
+  search.value = "";
+  drawer.hidden = false;
+  requestAnimationFrame(() => { drawer.classList.add("open"); scrim.classList.add("open"); });
+  document.body.style.overflow = "hidden";
+  render();
+  setTimeout(() => search.focus(), 60);
+}
+
+function closeDrawer(clearHash = true) {
+  drawer.classList.remove("open"); scrim.classList.remove("open");
+  document.body.style.overflow = "";
+  setTimeout(() => { if (!drawer.classList.contains("open")) drawer.hidden = true; }, 220);
+  if (clearHash && location.hash) history.pushState("", document.title, location.pathname + location.search);
+  if (lastFocus) { lastFocus.focus(); lastFocus = null; }
+}
+
+function filteredRows() {
+  const { issue, query, sortKey, sortDir } = state;
+  const q = query.trim().toLowerCase();
+  let rows = issue.rows;
+  if (q) rows = rows.filter(r => issue.columns.some(c =>
+    cellText(r[c.key]).toLowerCase().includes(q) || (c.sub && cellText(r[c.sub]).toLowerCase().includes(q))));
+  if (sortKey) {
+    const col = issue.columns.find(c => c.key === sortKey);
+    rows = [...rows].sort((a, b) => {
+      const x = col.num ? (a[sortKey] ?? 0) : cellText(a[sortKey]), y = col.num ? (b[sortKey] ?? 0) : cellText(b[sortKey]);
+      return (col.num ? (x - y) : String(x).localeCompare(String(y), "en-GB", { numeric: true })) * sortDir;
+    });
+  }
+  return rows;
+}
+
+function render() {
+  const { issue } = state;
+  const rows = filteredRows();
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  state.page = Math.min(state.page, pages - 1);
+  const slice = rows.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
+  const table = document.getElementById("d-table");
+  const hr = el("tr");
+  for (const c of issue.columns) {
+    const arrow = state.sortKey === c.key ? (state.sortDir > 0 ? "▲" : "▼") : "";
+    const th = el("th", { class: c.num ? "num" : "", scope: "col", tabindex: "0",
+      "aria-sort": state.sortKey === c.key ? (state.sortDir > 0 ? "ascending" : "descending") : "none" },
+      c.label, el("span", { class: "arr", text: arrow }));
+    const sort = () => {
+      if (state.sortKey === c.key) state.sortDir *= -1; else { state.sortKey = c.key; state.sortDir = c.num ? -1 : 1; }
+      state.page = 0; render();
+    };
+    th.addEventListener("click", sort);
+    th.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); } });
+    hr.append(th);
+  }
+  const tb = el("tbody");
+  for (const r of slice) {
+    const tr = el("tr", { class: issue.groupKey && r[issue.groupKey] % 2 === 0 ? "shade" : "" });
+    for (const c of issue.columns) {
+      const v = r[c.key];
+      const nw = !c.wide && cellText(v).length <= 24;
+      const cls = [c.num ? "num" : "", c.wide ? "wide" : "", c.mono ? "mono" : "", nw ? "nw" : ""].join(" ").trim();
+      const main = c.pairKey ? beforeAfter(v, r[c.pairKey]) : (c.segments ? segmentsNode(v) : fmt(v));
+      tr.append(el("td", { class: cls }, main, c.sub && r[c.sub] ? el("div", { class: "sub", text: r[c.sub] }) : null));
+    }
+    tb.append(tr);
+  }
+  if (!slice.length) tb.append(el("tr", {}, el("td", { colspan: issue.columns.length, class: "muted", text: "No records match your search." })));
+  table.replaceChildren(el("thead", {}, hr), tb);
+  document.getElementById("d-shown").textContent = rows.length === issue.rows.length
+    ? `${fmt(rows.length)} records` : `${fmt(rows.length)} of ${fmt(issue.rows.length)} records`;
+  document.getElementById("d-page").textContent = `Page ${state.page + 1} of ${pages}`;
+  document.getElementById("d-prev").disabled = state.page === 0;
+  document.getElementById("d-next").disabled = state.page >= pages - 1;
+  document.querySelector(".data").scrollTop = 0;
+}
+
+function downloadCsv() {
+  const { issue } = state;
+  const rows = filteredRows();
+  const esc = v => { let s = String(v ?? ""); if (/^[=+@]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const head = issue.columns.flatMap(c => c.pairKey ? ["In the export", c.pairLabel] : (c.sub ? [c.label, c.subLabel] : [c.label]));
+  const lines = [head.map(esc).concat("Your answer").join(",")];
+  for (const r of rows) lines.push(issue.columns.flatMap(c => {
+    const v = c.segments ? cellText(r[c.key]) : r[c.key];
+    return c.pairKey ? [esc(v), esc(cellText(r[c.pairKey]))] : (c.sub ? [esc(v), esc(r[c.sub])] : [esc(v)]);
+  }).concat("").join(","));
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: `INFORM review - ${issue.title.replace(/[^\w\s-]/g, "").trim()}.csv` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+const search = document.getElementById("d-search");
+let t;
+search.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { state.query = search.value; state.page = 0; render(); }, 120); });
+document.getElementById("d-prev").addEventListener("click", () => { state.page--; render(); });
+document.getElementById("d-next").addEventListener("click", () => { state.page++; render(); });
+document.getElementById("d-csv").addEventListener("click", downloadCsv);
+document.getElementById("d-close").addEventListener("click", () => closeDrawer());
+scrim.addEventListener("click", () => closeDrawer());
+document.addEventListener("keydown", e => { if (e.key === "Escape" && drawer.classList.contains("open")) closeDrawer(); });
+const route = () => { const id = location.hash.slice(1); if (id) openIssue(id); else if (drawer.classList.contains("open")) closeDrawer(false); };
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

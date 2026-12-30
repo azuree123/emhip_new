@@ -60,6 +60,12 @@ public static class ReportAgeBands
     public static readonly IReadOnlyList<string> Labels =
         ["Under 18", "18–24", "25–34", "35–44", "45–54", "55–64", "65 and over"];
 
+    /// <summary>The row for guests migrated without a date of birth.</summary>
+    public const string NotRecorded = "Not recorded";
+
+    public static string LabelFor(DateOnly? dateOfBirth, DateOnly today) =>
+        dateOfBirth is { } dob ? LabelFor(dob, today) : NotRecorded;
+
     /// <summary>Age in whole years on <paramref name="today"/>, bucketed into one of <see cref="Labels"/>.</summary>
     public static string LabelFor(DateOnly dateOfBirth, DateOnly today)
     {

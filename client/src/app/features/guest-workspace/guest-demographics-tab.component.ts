@@ -92,6 +92,8 @@ export class GuestDemographicsTabComponent {
 
   /** "Continue to …" — the workspace switches tab. */
   readonly continueTo = output<DemographicsNextStep>();
+  /** Date of birth or consent was saved — the workspace reloads the overview it owns. */
+  readonly identitySaved = output<void>();
 
   readonly canEdit = this.auth.hasPermission(Permissions.Guests.DemographicsEdit);
 
@@ -114,6 +116,15 @@ export class GuestDemographicsTabComponent {
   /** Which section's editor is open — at most one at a time. */
   readonly editingSection = signal<DemographicsSectionKey | null>(null);
   readonly saving = signal(false);
+
+  /** Date of birth or consent is missing: only possible for a guest migrated from INFORM. */
+  readonly identityGap = computed(() => {
+    const o = this.overview();
+    return !!o && (!o.dateOfBirth || !o.consentGiven);
+  });
+  readonly editingIdentity = signal(false);
+  readonly today = new Date().toISOString().slice(0, 10);
+  identityForm = { dateOfBirth: '', confirmConsent: false };
   readonly saveError = signal<string | null>(null);
   /** Which section was last saved, for its "Saved" confirmation. */
   readonly lastSaved = signal<{ key: DemographicsSectionKey; at: Date } | null>(null);
@@ -314,10 +325,40 @@ export class GuestDemographicsTabComponent {
         }
       : this.emptyForm();
     this.saveError.set(null);
+    this.editingIdentity.set(false);
     this.editingSection.set(key);
   }
 
+  startIdentityEdit(): void {
+    this.editingSection.set(null);
+    this.saveError.set(null);
+    this.identityForm = { dateOfBirth: '', confirmConsent: false };
+    this.editingIdentity.set(true);
+  }
+
+  saveIdentity(): void {
+    const { dateOfBirth, confirmConsent } = this.identityForm;
+    if (!dateOfBirth && !confirmConsent) {
+      this.saveError.set('Add the date of birth or confirm consent first.');
+      return;
+    }
+    this.saving.set(true);
+    this.saveError.set(null);
+    this.guestsApi.updateIdentity(this.guestId(), { dateOfBirth: dateOfBirth || null, confirmConsent }).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.editingIdentity.set(false);
+        this.identitySaved.emit();
+      },
+      error: () => {
+        this.saving.set(false);
+        this.saveError.set('Could not save. Check the date of birth is a real date in the past.');
+      },
+    });
+  }
+
   cancelEdit(): void {
+    this.editingIdentity.set(false);
     this.editingSection.set(null);
     this.saveError.set(null);
   }

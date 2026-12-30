@@ -216,7 +216,8 @@ public sealed class ReportMaterializerWorker(IServiceScopeFactory scopeFactory, 
         }
 
         var bandOrder = new[] { "Under 18", "18–24", "25–34", "35–44", "45–54", "55–64", "65 and over" };
-        var bands = rows.Select(r => Band(r.DateOfBirth, today)).ToList();
+        // Guests with no date of birth belong to no band; the data-quality card counts them instead.
+        var bands = rows.Where(r => r.DateOfBirth is not null).Select(r => Band(r.DateOfBirth!.Value, today)).ToList();
         var ageGroups = bandOrder
             .Select(band => new DemographicSliceDto(
                 band, bands.Count(b => b == band),
@@ -231,7 +232,7 @@ public sealed class ReportMaterializerWorker(IServiceScopeFactory scopeFactory, 
             Top(rows.Select(r => r.Country), 8));
     }
 
-    /// <summary>The four checks the design's "Data quality issues" card lists.</summary>
+    /// <summary>The design's "Data quality issues" checks, plus the two gaps the INFORM migration can leave.</summary>
     private static async Task<List<DataQualityIssueTileDto>> BuildDataQualityAsync(
         EmhipDbContext db, Guid hubId, int inactivityDays, CancellationToken cancellationToken)
     {
@@ -239,6 +240,10 @@ public sealed class ReportMaterializerWorker(IServiceScopeFactory scopeFactory, 
 
         return
         [
+            new("missingDateOfBirth", "No date of birth",
+                await guests.CountAsync(g => g.DateOfBirth == null, cancellationToken)),
+            new("consentNotRecorded", "Consent not recorded",
+                await guests.CountAsync(g => !g.ConsentGiven, cancellationToken)),
             new("missingPathway", "Missing pathway classification",
                 await guests.CountAsync(g => g.Pathway == null, cancellationToken)),
             new("missingInitialConversation", "Initial conversation not completed",

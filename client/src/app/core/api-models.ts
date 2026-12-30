@@ -38,7 +38,8 @@ export interface GuestListItemDto {
   guestNumber: number;
   firstName: string;
   lastName: string;
-  dateOfBirth: string;
+  /** Null for a guest migrated without one. */
+  dateOfBirth: string | null;
   status: GuestStatus;
   assignedCmhwName: string | null;
   registeredAt: string;
@@ -119,7 +120,11 @@ export interface GuestOverviewDto {
   guestNumber: number;
   firstName: string;
   lastName: string;
-  dateOfBirth: string;
+  /** Null for a guest migrated without one. */
+  dateOfBirth: string | null;
+  /** False = not recorded (a migrated guest). */
+  consentGiven: boolean;
+  consentGivenAt: string | null;
   status: GuestStatus;
   contactPhone: string | null;
   contactEmail: string | null;

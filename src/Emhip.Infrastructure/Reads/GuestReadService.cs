@@ -50,6 +50,8 @@ public sealed class GuestReadService(ISqlConnectionFactory connectionFactory, Em
         [GuestSegments.MissingInitialConversation] = "NOT EXISTS (SELECT 1 FROM InitialConversationRecords r WHERE r.GuestId = g.Id)",
         [GuestSegments.MissingDialogBaseline] = "NOT EXISTS (SELECT 1 FROM DialogAssessments d WHERE d.GuestId = g.Id)",
         [GuestSegments.MissingDemographics] = "NOT EXISTS (SELECT 1 FROM GuestDemographics dm WHERE dm.GuestId = g.Id)",
+        [GuestSegments.MissingDateOfBirth] = "g.DateOfBirth IS NULL",
+        [GuestSegments.ConsentNotRecorded] = "g.ConsentGiven = 0",
         [GuestSegments.MissingCmhw] = "g.AssignedCmhwId IS NULL",
         [GuestSegments.MissingReferralSource] = "g.ReferralSource IS NULL",
         [GuestSegments.NoRecentContact] = "g.Status = 'Active' AND NOT EXISTS (SELECT 1 FROM Contacts c WHERE c.GuestId = g.Id AND c.OccurredAt >= @Since90)",
@@ -307,7 +309,8 @@ public sealed class GuestReadService(ISqlConnectionFactory connectionFactory, Em
         return new KeysetPage<GuestListItemDto>
         {
             Items = page.Select(r => new GuestListItemDto(
-                r.Id, r.GuestNumber, r.FirstName, r.LastName, DateOnly.FromDateTime(r.DateOfBirth),
+                r.Id, r.GuestNumber, r.FirstName, r.LastName,
+                r.DateOfBirth.HasValue ? DateOnly.FromDateTime(r.DateOfBirth.Value) : null,
                 Enum.Parse<GuestStatus>(r.Status), r.AssignedCmhwName, r.RegisteredAt, r.LastContactAt,
                 r.PathwayCategory, r.HasRiskFlags, r.IsUrgent,
                 r.NextContactDue.HasValue ? DateOnly.FromDateTime(r.NextContactDue.Value) : null,
@@ -328,7 +331,7 @@ public sealed class GuestReadService(ISqlConnectionFactory connectionFactory, Em
                 g.AddressLine1, g.PostCode, g.RegisteredAt,
                 g.Pathway, g.AfaSupportNeeded, g.ReferralSource,
                 g.UrgentSince, g.LastActivityAt, g.ReferralType, g.ReferralSubcategory,
-                g.HeardAboutUs, g.HeardAboutUsOther,
+                g.HeardAboutUs, g.HeardAboutUsOther, g.ConsentGiven, g.ConsentGivenAt,
                 AssignedCmhwName = db.Users.Where(s => s.Id == g.AssignedCmhwId).Select(s => s.DisplayName).FirstOrDefault(),
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -365,7 +368,8 @@ public sealed class GuestReadService(ISqlConnectionFactory connectionFactory, Em
             guest.ContactPhone, guest.ContactEmail, guest.AddressLine1, guest.PostCode, guest.AssignedCmhwName, guest.RegisteredAt,
             hasRiskFlags, openFollowUps, guest.Pathway, guest.AfaSupportNeeded, guest.ReferralSource, pinnedNotes, recentContacts,
             guest.IsUrgent, guest.UrgentSince, guest.LastActivityAt, guest.ReferralType, guest.ReferralSubcategory,
-            HeardAboutUsSources.Split(guest.HeardAboutUs), guest.HeardAboutUsOther);
+            HeardAboutUsSources.Split(guest.HeardAboutUs), guest.HeardAboutUsOther,
+            guest.ConsentGiven, guest.ConsentGivenAt);
     }
 
     public async Task<GuestDemographicsDto?> GetDemographicsAsync(Guid guestId, CancellationToken cancellationToken = default)
@@ -821,7 +825,7 @@ public sealed class GuestReadService(ISqlConnectionFactory connectionFactory, Em
         public int GuestNumber { get; set; }
         public string FirstName { get; set; } = default!;
         public string LastName { get; set; } = default!;
-        public DateTime DateOfBirth { get; set; }
+        public DateTime? DateOfBirth { get; set; }
         public string Status { get; set; } = default!;
         public bool IsUrgent { get; set; }
         public string? AssignedCmhwName { get; set; }

@@ -154,6 +154,7 @@
             [overview]="guest"
             [startEditing]="openDemographicsEditor()"
             (continueTo)="continueFromDemographics($event)"
+            (identitySaved)="reloadOverview()"
           />
         }
         @case ('initial') {

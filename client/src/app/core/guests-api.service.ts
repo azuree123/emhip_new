@@ -140,6 +140,11 @@ export class GuestsApiService {
     return this.http.put<void>(`${this.base}/${guestId}/demographics`, request);
   }
 
+  /** Adds a missing date of birth or confirms consent (guests migrated from INFORM). */
+  updateIdentity(guestId: string, request: { dateOfBirth: string | null; confirmConsent: boolean }): Observable<void> {
+    return this.http.put<void>(`${this.base}/${guestId}/identity`, request);
+  }
+
   getClinical(guestId: string): Observable<GuestClinicalDto> {
     return this.http.get<GuestClinicalDto>(`${this.base}/${guestId}/clinical`);
   }
