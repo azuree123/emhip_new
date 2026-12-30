@@ -175,6 +175,48 @@ public class Guest : AggregateRoot
 
     public void SoftDelete() => IsDeleted = true;
 
+    /// <summary>Set when this record was a duplicate and its history moved to another guest.</summary>
+    public Guid? MergedIntoGuestId { get; private set; }
+
+    public void MarkMergedInto(Guid guestId)
+    {
+        MergedIntoGuestId = guestId;
+        IsDeleted = true;
+    }
+
+    /// <summary>Fills this guest's blanks from a duplicate; anything already recorded here wins.</summary>
+    public void Absorb(Guest duplicate)
+    {
+        DateOfBirth ??= duplicate.DateOfBirth;
+        Gender ??= duplicate.Gender;
+        ContactPhone ??= duplicate.ContactPhone;
+        ContactEmail ??= duplicate.ContactEmail;
+        if (AddressLine1 is null && PostCode is null)
+        {
+            AddressLine1 = duplicate.AddressLine1;
+            AddressLine2 = duplicate.AddressLine2;
+            PostCode = duplicate.PostCode;
+        }
+
+        if (!ConsentGiven && duplicate.ConsentGiven)
+        {
+            ConsentGiven = true;
+            ConsentGivenAt = duplicate.ConsentGivenAt;
+        }
+
+        if (duplicate.RegisteredAt < RegisteredAt) RegisteredAt = duplicate.RegisteredAt;
+        if (LastActivityAt is null || duplicate.LastActivityAt > LastActivityAt) LastActivityAt = duplicate.LastActivityAt;
+        if (duplicate.Status == GuestStatus.Active) Status = GuestStatus.Active;
+        AssignedCmhwId ??= duplicate.AssignedCmhwId;
+        Pathway ??= duplicate.Pathway;
+        AfaSupportNeeded |= duplicate.AfaSupportNeeded;
+        ReferralSource ??= duplicate.ReferralSource;
+        ReferralType ??= duplicate.ReferralType;
+        ReferralSubcategory ??= duplicate.ReferralSubcategory;
+        HeardAboutUs |= duplicate.HeardAboutUs;
+        HeardAboutUsOther ??= duplicate.HeardAboutUsOther;
+    }
+
     /// <summary>True once the identifying fields have been stripped by <see cref="Anonymise"/>.</summary>
     public bool IsAnonymised { get; private set; }
     public DateTimeOffset? AnonymisedAt { get; private set; }

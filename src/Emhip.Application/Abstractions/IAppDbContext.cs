@@ -41,6 +41,7 @@ public interface IAppDbContext
     DbSet<CarePlanGoal> CarePlanGoals { get; }
     DbSet<MdtQueueItem> MdtQueueItems { get; }
     DbSet<AuditEvent> AuditEvents { get; }
+    DbSet<MigrationReviewItem> MigrationReviewItems { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

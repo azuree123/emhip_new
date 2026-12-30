@@ -8,6 +8,7 @@ import { GuestsApiService } from '../core/guests-api.service';
 import { IdleTimeoutService } from '../core/idle-timeout.service';
 import { Permissions } from '../core/permissions';
 import { MdtApiService } from '../core/mdt-api.service';
+import { MigrationReviewApiService } from '../core/migration-review-api.service';
 import { SettingsApiService } from '../core/settings-api.service';
 import { UrgentCasesApiService } from '../core/urgent-cases-api.service';
 import { UrgentCasesHubService } from '../core/urgent-cases-hub.service';
@@ -22,6 +23,8 @@ interface NavItem {
   permissions?: string[];
   /** Kept out of the menu while the route itself stays reachable (e.g. Documents). */
   hidden?: boolean;
+  /** Shown only while its badge has something to count. */
+  whenBadged?: boolean;
 }
 
 interface NavSection {
@@ -55,6 +58,7 @@ export class AppShellComponent implements OnInit {
   private readonly urgentCasesHub = inject(UrgentCasesHubService);
   private readonly guestsApi = inject(GuestsApiService);
   private readonly mdtApi = inject(MdtApiService);
+  private readonly migrationReviewApi = inject(MigrationReviewApiService);
   private readonly settingsApi = inject(SettingsApiService);
   /** Automatic sign-out after inactivity — started with the shell, warned about in the header. */
   readonly idle = inject(IdleTimeoutService);
@@ -63,6 +67,8 @@ export class AppShellComponent implements OnInit {
   readonly urgentCaseCount = signal<number | null>(null);
   /** Pending MDT queue items — the badge on the Hub Manager's "MDT Queue" nav item. */
   readonly mdtPendingCount = signal<number | null>(null);
+  /** Undecided items on the INFORM review page. Its menu entry shows only while there are some. */
+  readonly informReviewCount = signal<number | null>(null);
   readonly canManageMdt = this.auth.hasPermission(Permissions.Mdt.Manage);
   // Design meta line reads "Tuesday 13 May 2025" (no comma) — built manually because
   // en-GB toLocaleDateString inserts a comma after the weekday.
@@ -124,7 +130,7 @@ export class AppShellComponent implements OnInit {
       .map((section) => ({
         ...section,
         items: section.items.filter(
-          (item) => !item.hidden && (!item.permissions || this.auth.hasAnyPermission(item.permissions)),
+          (item) => !item.hidden && (!item.whenBadged || item.badge?.()) && (!item.permissions || this.auth.hasAnyPermission(item.permissions)),
         ),
       }))
       .filter((section) => section.items.length > 0),
@@ -175,6 +181,17 @@ export class AppShellComponent implements OnInit {
             'M 8 2 A 2.2 2.2 0 1 1 7.99 2 Z M 3.2 4.2 A 1.7 1.7 0 1 1 3.19 4.2 Z M 12.8 4.2 A 1.7 1.7 0 1 1 12.79 4.2 Z M 8 7.2 C 10.3 7.2 12 8.6 12 10.4 L 12 13 L 4 13 L 4 10.4 C 4 8.6 5.7 7.2 8 7.2 Z M 3.2 8.4 C 3.6 8.4 4 8.5 4.3 8.6 C 3.5 9.3 3 10.2 3 11.2 L 3 12.4 L 0.4 12.4 L 0.4 10.6 C 0.4 9.4 1.6 8.4 3.2 8.4 Z M 12.8 8.4 C 14.4 8.4 15.6 9.4 15.6 10.6 L 15.6 12.4 L 13 12.4 L 13 11.2 C 13 10.2 12.5 9.3 11.7 8.6 C 12 8.5 12.4 8.4 12.8 8.4 Z',
           badge: () => this.mdtPendingCount(),
           permissions: [Permissions.Mdt.Manage],
+        },
+        {
+          // Clipboard with ticks: what the INFORM move left for staff to decide.
+          label: 'INFORM Review',
+          route: '/inform-review',
+          iconViewBox: '0 0 16 16',
+          iconPath:
+            'M 5 1 L 11 1 L 11 2 L 14 2 L 14 16 L 2 16 L 2 2 L 5 2 Z M 3.2 3.2 L 3.2 14.8 L 12.8 14.8 L 12.8 3.2 L 11 3.2 L 11 4.2 L 5 4.2 L 5 3.2 Z M 7 12 L 4.4 9.4 L 5.3 8.5 L 7 10.2 L 10.7 6.5 L 11.6 7.4 Z',
+          badge: () => this.informReviewCount(),
+          permissions: [Permissions.Guests.MigrationReview],
+          whenBadged: true,
         },
         {
           // Speech bubble drawn as a filled outer shape with an opposite-wound inner subpath,
@@ -264,6 +281,12 @@ export class AppShellComponent implements OnInit {
     if (this.canViewUrgentCases) {
       this.urgentCasesApi.getActive().subscribe((cases) => this.urgentCaseCount.set(cases.length));
       this.urgentCasesHub.connect();
+    }
+    if (this.auth.hasPermission(Permissions.Guests.MigrationReview)) {
+      this.migrationReviewApi.getPendingCount().subscribe({
+        next: (count) => this.informReviewCount.set(count || null),
+        error: () => this.informReviewCount.set(null),
+      });
     }
     if (this.canManageMdt) {
       this.mdtApi.getQueue().subscribe({

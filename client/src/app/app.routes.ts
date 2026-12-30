@@ -62,6 +62,12 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
       },
       {
+        path: 'inform-review',
+        loadComponent: () => import('./features/inform-review/inform-review.component').then((m) => m.InformReviewComponent),
+        data: { permission: Permissions.Guests.MigrationReview },
+        canActivate: [permissionGuard],
+      },
+      {
         path: 'contact-history',
         loadComponent: () => import('./features/contact-history/contact-history.component').then((m) => m.ContactHistoryComponent),
         data: { permission: Permissions.Guests.View },

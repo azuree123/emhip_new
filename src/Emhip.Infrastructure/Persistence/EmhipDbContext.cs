@@ -41,6 +41,7 @@ public class EmhipDbContext(DbContextOptions<EmhipDbContext> options)
     public DbSet<CarePlanGoal> CarePlanGoals => Set<CarePlanGoal>();
     public DbSet<MdtQueueItem> MdtQueueItems => Set<MdtQueueItem>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<MigrationReviewItem> MigrationReviewItems => Set<MigrationReviewItem>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     // Denormalized read-model tables — maintained only by Emhip.Workers, never written to by

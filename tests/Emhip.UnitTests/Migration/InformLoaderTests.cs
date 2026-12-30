@@ -100,6 +100,47 @@ public sealed class InformLoaderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_later_run_adds_only_missing_notes_and_follows_merges()
+    {
+        await LoadAsync(Package(Guest("G1"), Guest("G2", active: false)));
+        await using (var merge = new EmhipDbContext(_options))
+        {
+            var (from, to) = (InformLoader.IdFor("guest", "G1"), InformLoader.IdFor("guest", "G2"));
+            await new GuestMerger(merge).MergeAsync(HubId, to, [from], () => Task.CompletedTask);
+            var kept = await merge.Guests.SingleAsync();
+            kept.UpdateStatus(GuestStatus.OnHold);
+            await merge.SaveChangesAsync();
+        }
+
+        var first = Guest("G1");
+        first.Notes.Add(new InformNote("late", "U1", Then, "Activity", "InPerson", Then.AddDays(9), "Successful", "Choir", null, null));
+        await LoadAsync(Package(first with { LastActivityAt = Then.AddDays(9) }, Guest("G2", active: false)));
+
+        await using var db = new EmhipDbContext(_options);
+        var guest = await db.Guests.SingleAsync();
+        Assert.Equal(5, await db.CaseworkNotes.CountAsync(n => n.GuestId == guest.Id));
+        Assert.Equal(5, await db.CaseworkNotes.CountAsync());
+        Assert.Equal((GuestStatus.OnHold, Then.AddDays(9)), (guest.Status, guest.LastActivityAt!.Value));
+    }
+
+    [Fact]
+    public async Task Review_items_point_at_the_loaded_guests_and_load_once()
+    {
+        var package = Package(Guest("G1"), Guest("G2")) with
+        {
+            Review = [new("d1", "Duplicate", "Possible duplicate", null, null, null, ["G1", "G2"]),
+                      new("w1", "UnlinkedRecord", "Web referral form", "WF-1", "Name: Test", Then, [])],
+        };
+        await LoadAsync(package);
+        await LoadAsync(package);
+
+        await using var db = new EmhipDbContext(_options);
+        Assert.Equal(2, await db.MigrationReviewItems.CountAsync());
+        var ids = (await db.MigrationReviewItems.SingleAsync(i => i.Kind == MigrationReviewKind.Duplicate)).GuestIdList();
+        Assert.Equal(2, await db.Guests.CountAsync(g => ids.Contains(g.Id)));
+    }
+
+    [Fact]
     public async Task A_note_longer_than_the_old_limit_is_kept_whole()
     {
         await LoadAsync(Package(Guest("G1", note: new string('x', 29_000))));

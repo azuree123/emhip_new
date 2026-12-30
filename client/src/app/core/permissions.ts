@@ -27,6 +27,8 @@ export const Permissions = {
     Export: 'guests.export',
     /** Irreversible anonymisation of a guest record. */
     Erase: 'guests.erase',
+    /** The INFORM review page: merge duplicates, place records that name no client. */
+    MigrationReview: 'guests.migration.review',
   },
   FollowUps: {
     View: 'followups.view',

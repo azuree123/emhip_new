@@ -1,0 +1,98 @@
+// Shares the MDT queue's page, card, row and dialog styles; only what is new here.
+
+a,
+.link {
+  color: rgb(148, 28, 60);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.row--stacked {
+  flex-direction: column;
+  gap: 14px;
+}
+
+.row__details--short {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.row__details {
+  overflow-wrap: anywhere;
+}
+
+.row__actions--wide {
+  width: 280px;
+}
+
+.match {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  &__legend {
+    margin-bottom: 8px;
+    padding: 0;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  &__guest {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px rgb(230, 230, 230);
+    cursor: pointer;
+
+    &--keep {
+      box-shadow: inset 0 0 0 1px rgb(148, 28, 60);
+      background: rgb(255, 250, 250);
+    }
+
+    input {
+      accent-color: rgb(148, 28, 60);
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .row__actions--wide {
+    width: 100%;
+  }
+}

@@ -24,6 +24,8 @@ public sealed class InformLoader(EmhipDbContext db, Guid hubId, LocalDocumentSto
 
     private Guid _legacyUserId;
     private Dictionary<string, Guid> _staff = [];
+    private HashSet<Guid> _existingNotes = [];
+    private HashSet<Guid> _existingReview = [];
 
     public SortedDictionary<string, int> Counts { get; } = new(StringComparer.Ordinal);
     public List<string> Problems { get; } = [];
@@ -45,23 +47,28 @@ public sealed class InformLoader(EmhipDbContext db, Guid hubId, LocalDocumentSto
 
         await MapStaffAsync(package, cancellationToken);
 
-        // Guests are the unit of a re-run: each is loaded whole or not at all.
-        var existing = (await db.Guests.IgnoreQueryFilters().AsNoTracking().Select(g => g.Id).ToListAsync(cancellationToken)).ToHashSet();
+        // A guest is created once. A later run only adds notes that were missing, for example the
+        // session entries held back until the client says what "Invited" means.
+        var existing = await db.Guests.IgnoreQueryFilters().AsNoTracking()
+            .ToDictionaryAsync(g => g.Id, g => g.MergedIntoGuestId ?? g.Id, cancellationToken);
+        _existingNotes = (await db.CaseworkNotes.AsNoTracking().Select(n => n.Id).ToListAsync(cancellationToken)).ToHashSet();
+        _existingReview = (await db.MigrationReviewItems.AsNoTracking().Select(i => i.Id).ToListAsync(cancellationToken)).ToHashSet();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await RunBatchesAsync(package, existing, save: true, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private async Task RunBatchesAsync(InformPackage package, HashSet<Guid> existing, bool save, CancellationToken cancellationToken)
+    private async Task RunBatchesAsync(InformPackage package, Dictionary<Guid, Guid> existing, bool save, CancellationToken cancellationToken)
     {
         var done = 0;
         foreach (var batch in package.Guests.Chunk(BatchSize))
         {
             foreach (var source in batch)
             {
-                if (existing.Contains(IdFor("guest", source.Id)))
+                if (existing.TryGetValue(IdFor("guest", source.Id), out var loadedAs))
                 {
                     Count("guests already loaded, skipped");
+                    await AddMissingNotesAsync(FollowMerges(existing, loadedAs), source, cancellationToken);
                     continue;
                 }
 
@@ -74,6 +81,44 @@ public sealed class InformLoader(EmhipDbContext db, Guid hubId, LocalDocumentSto
             done += batch.Length;
             if (save && done % 500 == 0) log?.Invoke($"  {done:N0} of {package.Guests.Count:N0} guests");
         }
+
+        await AddReviewItemsAsync(package, save, cancellationToken);
+    }
+
+    /// <summary>A guest may have been merged more than once since it was loaded.</summary>
+    private static Guid FollowMerges(Dictionary<Guid, Guid> existing, Guid id)
+    {
+        while (existing.TryGetValue(id, out var next) && next != id) id = next;
+        return id;
+    }
+
+    private async Task AddMissingNotesAsync(Guid guestId, InformGuest source, CancellationToken cancellationToken)
+    {
+        var missing = source.Notes.Where(n => !_existingNotes.Contains(IdFor("note", n.Id))).ToList();
+        if (missing.Count == 0) return;
+
+        foreach (var note in missing) AddNote(guestId, note);
+        // Set directly: recording activity through the guest would make an inactive guest active again.
+        var guest = await db.Guests.IgnoreQueryFilters().SingleAsync(g => g.Id == guestId, cancellationToken);
+        if (source.LastActivityAt > (guest.LastActivityAt ?? DateTimeOffset.MinValue)) Set(guest, nameof(Guest.LastActivityAt), source.LastActivityAt);
+        Count("guests already loaded, notes added");
+    }
+
+    private async Task AddReviewItemsAsync(InformPackage package, bool save, CancellationToken cancellationToken)
+    {
+        foreach (var source in package.Review ?? [])
+        {
+            var id = IdFor("review", source.Id);
+            if (_existingReview.Contains(id)) continue;
+            var kind = Enum.Parse<MigrationReviewKind>(source.Kind);
+            db.MigrationReviewItems.Add(WithId(new MigrationReviewItem(
+                hubId, kind, source.Title, source.GuestIds.Select(g => IdFor("guest", g)), source.Reference, source.Detail, source.RecordedAt), id));
+            Count(kind == MigrationReviewKind.Duplicate ? "review: possible duplicates" : "review: records with no client");
+        }
+
+        CheckLengths();
+        if (save) await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
     }
 
     /// <summary>

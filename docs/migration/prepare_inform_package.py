@@ -669,6 +669,44 @@ def build_lists():
     wb.save(os.path.join(OUT, "review_lists.xlsx"))
 
 
+# ------------------------------------------------------------------ decisions made inside EMHIP
+def build_review():
+    """Items for EMHIP's INFORM review page. Guest ids are INFORM ids; the loader translates them."""
+    items = []
+    for g in dupes:
+        ids = list(dict.fromkeys(canonical.get(c["Id"], c["Id"]) for c in g))
+        if len(ids) > 1:
+            items.append({"id": "duplicate-" + g[0]["Id"], "kind": "Duplicate", "title": "Possible duplicate", "reference": None,
+                          "detail": None, "recordedAt": None, "guestIds": ids})
+
+    by_name = collections.defaultdict(list)
+    for c in contacts:
+        by_name[(norm(c["FirstName"]), norm(c["LastName"]))].append(canonical.get(c["Id"], c["Id"]))
+
+    # The page shows the first lines until opened: who it is must come before anything else.
+    who = ["First name", "Last name", "Date of birth"]
+
+    def unlinked(title, r, guest_ids=()):
+        lines = sorted(fields(r, {"Name", "CreatedDate"}), key=lambda f: who.index(f[0]) if f[0] in who else len(who))
+        items.append({"id": r["Id"], "kind": "UnlinkedRecord", "title": title, "reference": r["Name"],
+                      "detail": "\n".join(f"{k}: {v}" for k, v in lines) or "Nothing else was recorded in INFORM.",
+                      "recordedAt": stamp(r["CreatedDate"]), "guestIds": list(guest_ids)})
+
+    for _, r in legacy_unlinked["Web referral form"]:
+        hits = set(by_name.get((norm(r.get("First_name__c")), norm(r.get("Last_name__c"))), []))
+        unlinked("Web referral form", r, hits if len(hits) == 1 else ())
+    for _, r in legacy_unlinked["Safeguarding involvement"]:
+        unlinked("Safeguarding involvement", r)
+    for r in load("In_Form__Safeguarding_Alert__c"):
+        unlinked("Safeguarding alert", r)
+    for k, r in ccia.items():
+        if k not in linked_ccia:
+            unlinked(rt(r) or "Complaint or incident", r)
+    for i in items:
+        report["for the INFORM review page: " + ("possible duplicates" if i["kind"] == "Duplicate" else "records with no client")] += 1
+    return items
+
+
 os.makedirs(OUT, exist_ok=True)
 build_lists()
 if not args.no_pdf:
@@ -676,7 +714,7 @@ if not args.no_pdf:
 package = {
     "snapshotAt": stamp(SNAPSHOT), "encoding": ENCODING, "invited": args.invited,
     "users": [{"id": u["Id"], "name": user_name(u["Id"]), "email": u["Email"]} for u in users.values()],
-    "guests": guests,
+    "guests": guests, "review": build_review(),
 }
 with open(os.path.join(OUT, "package.json"), "w", encoding="utf-8") as fh:
     json.dump(package, fh, ensure_ascii=False)

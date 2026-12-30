@@ -1,0 +1,163 @@
+<div class="page">
+  <header class="page-header">
+    <div class="page-header__text">
+      <h1 class="page-header__title">INFORM review</h1>
+      <p class="page-header__subtitle">
+        The move from INFORM could not settle these by itself. Merge guests who are the same person, and attach records
+        that did not say which client they were about.
+      </p>
+    </div>
+    @if (items()) {
+      <span class="summary-pill">{{ pendingCounts().Duplicate + pendingCounts().UnlinkedRecord }} to review</span>
+    }
+  </header>
+
+  <section class="card">
+    <div class="chip-row">
+      <button type="button" class="status-chip" [class.status-chip--active]="tab() === 'Duplicate'" [attr.aria-pressed]="tab() === 'Duplicate'" (click)="tab.set('Duplicate')">
+        Possible duplicates ({{ pendingCounts().Duplicate }})
+      </button>
+      <button type="button" class="status-chip" [class.status-chip--active]="tab() === 'UnlinkedRecord'" [attr.aria-pressed]="tab() === 'UnlinkedRecord'" (click)="tab.set('UnlinkedRecord')">
+        Records with no client ({{ pendingCounts().UnlinkedRecord }})
+      </button>
+    </div>
+
+    @if (error()) {
+      <div class="banner--error" role="alert">{{ error() }}</div>
+    }
+
+    @if (!items()) {
+      @if (!error()) {
+        <div class="state-banner">Loading…</div>
+      }
+    } @else if (pending().length === 0) {
+      <div class="state-banner">Nothing left to review here.</div>
+    } @else {
+      <div class="rows">
+        @for (item of pending(); track item.id) {
+          @if (item.kind === 'Duplicate') {
+            <article class="row row--stacked">
+              <fieldset class="group">
+                <legend class="group__legend">Which record should be kept?</legend>
+                @for (guest of item.guests; track guest.id) {
+                  <label class="group__guest" [class.group__guest--keep]="keepId(item) === guest.id">
+                    <input type="radio" [name]="'keep-' + item.id" [checked]="keepId(item) === guest.id" (change)="chooseKeep(item, guest.id)" />
+                    <span class="group__text">
+                      <span class="row__title">
+                        <span class="row__name">{{ guest.name }}</span>
+                        <span class="row__sub">G-{{ guest.guestNumber }} · born {{ formatDate(guest.dateOfBirth) }}</span>
+                        <span class="badge">{{ statusChip(guest.status).label }}</span>
+                      </span>
+                      <span class="row__meta">
+                        {{ guest.contacts }} {{ guest.contacts === 1 ? 'contact' : 'contacts' }} · registered {{ formatDate(guest.registeredAt) }}
+                        · {{ guest.phone ?? 'no phone' }} · {{ guest.postCode ?? 'no postcode' }}
+                      </span>
+                    </span>
+                    <a [routerLink]="['/guests', guest.id]" target="_blank" [attr.aria-label]="'Open ' + guest.name + ', G-' + guest.guestNumber + ', in a new tab'">Open record</a>
+                  </label>
+                }
+              </fieldset>
+              <div class="group__actions">
+                <button type="button" class="btn btn--maroon" [disabled]="saving() || item.guests.length < 2" (click)="openMerge(item)">Merge…</button>
+                <button type="button" class="btn btn--outline" [disabled]="saving()" (click)="decide(item, 'keep-separate')">Keep separate</button>
+              </div>
+            </article>
+          } @else {
+            <article class="row">
+              <div class="row__text">
+                <div class="row__title">
+                  <span class="row__name">{{ item.title }}</span>
+                  <span class="row__sub">{{ item.reference }} · {{ formatDate(item.recordedAt) }}</span>
+                </div>
+                <p class="row__details" [class.row__details--short]="!expanded().has(item.id)">{{ item.detail }}</p>
+                <button type="button" class="link" [attr.aria-expanded]="expanded().has(item.id)" (click)="toggleDetail(item)">
+                  {{ expanded().has(item.id) ? 'Show less' : 'Show all' }}
+                </button>
+              </div>
+              <div class="row__actions row__actions--wide">
+                @if (item.guests[0]; as match) {
+                  <p class="match">
+                    Same name:
+                    <a [routerLink]="['/guests', match.id]" target="_blank">{{ match.name }} · G-{{ match.guestNumber }}</a>,
+                    {{ match.dateOfBirth ? 'born ' + formatDate(match.dateOfBirth) : 'no date of birth' }}
+                  </p>
+                  <button type="button" class="btn btn--maroon" [disabled]="saving()" (click)="openAttach(item, match)">Attach to this guest…</button>
+                }
+                <emhip-guest-picker placeholder="Find the guest to attach it to…" (picked)="openAttachPicked(item, $event)" />
+                <button type="button" class="btn btn--outline" [disabled]="saving()" (click)="decide(item, 'leave-out')">Leave out</button>
+              </div>
+            </article>
+          }
+        }
+      </div>
+    }
+  </section>
+
+  @if (done().length > 0) {
+    <section class="card card--reviewed">
+      <div class="card__head">
+        <h2 class="card__title">Reviewed ({{ done().length }})</h2>
+        <button type="button" class="btn btn--outline" [attr.aria-expanded]="showDone()" (click)="showDone.set(!showDone())">{{ showDone() ? 'Hide' : 'Show' }}</button>
+      </div>
+      @if (showDone()) {
+        <div class="rows">
+          @for (item of done(); track item.id) {
+            <article class="row row--reviewed">
+              <div class="row__text">
+                <div class="row__title">
+                  <span class="row__name">{{ item.kind === 'Duplicate' ? (item.guests[0]?.name ?? item.title) : item.title + ' ' + item.reference }}</span>
+                  <span class="badge">{{ outcome(item) }}</span>
+                </div>
+                <span class="row__meta">
+                  {{ formatDate(item.resolvedAt) }}
+                  @if (item.resolvedGuestId) {
+                    · <a [routerLink]="['/guests', item.resolvedGuestId]">Open guest</a>
+                  }
+                </span>
+              </div>
+              @if (canReopen(item)) {
+                <button type="button" class="btn btn--outline" [disabled]="saving()" (click)="decide(item, 'reopen')">Review again</button>
+              }
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@if (dialog(); as d) {
+  <div class="modal-overlay" (click)="closeDialog()" (keydown.escape)="closeDialog()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="review-dialog-title" (click)="$event.stopPropagation()">
+      <div class="modal__header">
+        <h2 id="review-dialog-title">{{ d.kind === 'merge' ? 'Merge these records?' : 'Attach this record?' }}</h2>
+        <button type="button" class="modal__close" aria-label="Close" (click)="closeDialog()">×</button>
+      </div>
+      <div class="modal__body">
+        @if (d.kind === 'merge') {
+          <p class="field__detail">
+            Keep <strong>{{ d.keep.name }} · G-{{ d.keep.guestNumber }}</strong>. Every note, contact, document and referral from
+            @for (guest of d.others; track guest.id; let last = $last) {
+              <strong>G-{{ guest.guestNumber }}</strong>{{ last ? '' : ', ' }}
+            }
+            moves onto it, and blank details are filled in. The other {{ d.others.length === 1 ? 'record disappears' : 'records disappear' }} from the guest list.
+          </p>
+        } @else {
+          <p class="field__detail">
+            {{ d.item.title }} {{ d.item.reference }} will be added to the Documents tab of <strong>{{ d.guestLabel }}</strong>.
+          </p>
+        }
+        <p class="modal__hint">This cannot be undone.</p>
+        @if (dialogError()) {
+          <div class="banner--error" role="alert">{{ dialogError() }}</div>
+        }
+      </div>
+      <div class="modal__footer">
+        <button type="button" class="btn btn--outline" [disabled]="saving()" (click)="closeDialog()">Cancel</button>
+        <button type="button" class="btn btn--maroon" [disabled]="saving()" (click)="confirm()">
+          {{ saving() ? 'Saving…' : d.kind === 'merge' ? 'Merge' : 'Attach' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

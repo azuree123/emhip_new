@@ -1,7 +1,12 @@
 namespace Emhip.InformImport;
 
 /// <summary>package.json, as docs/migration/prepare_inform_package.py writes it.</summary>
-public sealed record InformPackage(DateTimeOffset SnapshotAt, string Encoding, string Invited, List<InformUser> Users, List<InformGuest> Guests);
+public sealed record InformPackage(DateTimeOffset SnapshotAt, string Encoding, string Invited, List<InformUser> Users, List<InformGuest> Guests,
+    List<InformReviewItem>? Review = null);
+
+/// <summary>Something for staff to decide in EMHIP. GuestIds are INFORM ids.</summary>
+public sealed record InformReviewItem(
+    string Id, string Kind, string Title, string? Reference, string? Detail, DateTimeOffset? RecordedAt, List<string> GuestIds);
 
 public sealed record InformUser(string Id, string? Name, string? Email);
 

@@ -85,6 +85,7 @@ public static class IdentitySeeder
         // Data-protection duties sit with the hub manager: access logs and subject-access exports.
         // Anonymisation (guests.erase) is Admin-only unless an admin grants it.
         Permissions.Guests.AuditView, Permissions.Guests.Export,
+        Permissions.Guests.MigrationReview,
     ];
 
     private static async Task EnsureRoleAsync(RoleManager<ApplicationRole> roleManager, string name, string description, IReadOnlyList<string> permissions)
